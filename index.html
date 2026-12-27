@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transformation Fitness</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+  body { background: linear-gradient(135deg, #f5f7fa 0%, #e4e9f2 50%, #dce4f0 100%); color: #1a1a2e; min-height: 100vh; padding-bottom: 90px; }
+  .container { max-width: 430px; margin: 0 auto; padding: 18px; }
+  .header { text-align: center; margin-bottom: 20px; }
+  .header h1 { font-size: 24px; font-weight: 900; background: linear-gradient(90deg, #4a5fc1, #7b5ea7, #4a90e2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .header p { color: #6b7280; font-size: 12px; margin-top: 4px; font-weight: 500; }
+  .card { background: #fff; border-radius: 24px; padding: 20px; margin-bottom: 16px; box-shadow: 0 8px 25px rgba(74, 95, 193, 0.08); }
+  .card h3 { color: #1a1a2e; margin-bottom: 14px; font-size: 17px; font-weight: 800; }
+  input { width: 100%; padding: 14px 16px; margin-bottom: 12px; border-radius: 14px; border: 1.5px solid #e5e7eb; background: #f9fafb; color: #1a1a2e; font-size: 15px; font-weight: 500; }
+  input:focus { outline: none; border-color: #4a90e2; background: #fff; }
+  button { width: 100%; padding: 15px; border-radius: 16px; border: none; background: linear-gradient(135deg, #4a90e2 0%, #7b5ea7 100%); color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; margin-bottom: 10px; box-shadow: 0 6px 20px rgba(74, 144, 226, 0.35); }
+  button.secondary { background: #fff; color: #4a90e2; border: 1.5px solid #4a90e2; box-shadow: none; }
+  .link { text-align: center; color: #4a90e2; font-size: 14px; cursor: pointer; margin-top: 10px; font-weight: 600; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .attendance-top { background: linear-gradient(135deg, #e0e7ff, #ddd6fe, #dbeafe); border-radius: 28px; padding: 22px 18px; margin-bottom: 16px; text-align: center; }
+  .attendance-top h2 { color: #1a1a2e; font-size: 20px; font-weight: 900; }
+  video, canvas { width: 100%; border-radius: 16px; margin: 10px 0; display: none; border: 2px solid #fff; }
+  video.active, canvas.active { display: block; }
+  .time-display { color: #4a5fc1; font-size: 30px; font-weight: 900; margin: 8px 0; }
+  .date-display { color: #6b7280; font-size: 13px; margin-bottom: 10px; }
+  .status { color: #10b981; font-size: 14px; margin-top: 8px; font-weight: 700; }
+  .error { color: #ef4444; font-size: 13px; margin-top: 8px; }
+  .plan-card { background: #f9fafb; border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; border: 1.5px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+  .plan-card:active { border-color: #4a90e2; background: #eff6ff; }
+  .plan-card .price { color: #4a5fc1; font-size: 20px; font-weight: 900; }
+  .plan-card .info { font-size: 12px; color: #6b7280; }
+  .plan-card .title { font-size: 15px; font-weight: 700; }
+  .badge { background: linear-gradient(135deg, #4a90e2, #7b5ea7); color: #fff; font-size: 10px; padding: 3px 8px; border-radius: 8px; font-weight: 800; margin-left: 6px; }
+  .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(255,255,255,0.95); backdrop-filter: blur(12px); border-top: 1px solid #e5e7eb; display: flex; justify-content: space-around; padding: 12px 0; z-index: 100; }
+  .nav-item { text-align: center; color: #9ca3af; font-size: 11px; cursor: pointer; font-weight: 600; }
+  .nav-item.active { color: #4a90e2; }
+  .nav-item span { display: block; font-size: 22px; margin-bottom: 2px; }
+  .wallet-box { background: linear-gradient(135deg, #e0e7ff, #ddd6fe); border-radius: 16px; padding: 18px; text-align: center; margin-bottom: 12px; }
+  .wallet-box .amount { color: #4a5fc1; font-size: 30px; font-weight: 900; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>⚡ TRANSFORMATION FITNESS</h1>
+    <p>Fully AC Gym • Member App</p>
+  </div>
+
+  <!-- REGISTER -->
+  <div id="registerScreen" class="screen active">
+    <div class="card">
+      <h3>Create Account</h3>
+      <input type="text" id="regName" placeholder="Full Name">
+      <input type="tel" id="regMobile" placeholder="Mobile Number (10 digit)" maxlength="10">
+      <input type="password" id="regPass" placeholder="Password (min 8 chars)">
+      <button onclick="register()">Create Member Account</button>
+      <div class="link" onclick="showScreen('loginScreen')">Already a member? Sign In</div>
+      <div id="regError" class="error"></div>
+    </div>
+  </div>
+
+  <!-- LOGIN -->
+  <div id="loginScreen" class="screen">
+    <div class="card">
+      <h3>Welcome Back</h3>
+      <input type="tel" id="loginMobile" placeholder="Mobile Number" maxlength="10">
+      <input type="password" id="loginPass" placeholder="Password">
+      <button onclick="login()">Sign In</button>
+      <div class="link" onclick="forgotPassword()">Forgot Password?</div>
+      <div class="link" onclick="showScreen('registerScreen')">New here? Create Account</div>
+      <div id="loginError" class="error"></div>
+    </div>
+  </div>
+
+  <!-- HOME -->
+  <div id="homeScreen" class="screen">
+    <div class="attendance-top">
+      <h2>📸 MARK ATTENDANCE</h2>
+      <p id="welcomeUser">Welcome!</p>
+      <div class="time-display" id="liveTime">--:--:--</div>
+      <div class="date-display" id="liveDate">--</div>
+      <video id="camera" autoplay playsinline></video>
+      <canvas id="photoCanvas"></canvas>
+      <button onclick="startCamera()" id="startCamBtn">📷 Open Camera for Face Attendance</button>
+      <button onclick="captureAttendance()" id="captureBtn" style="display:none;">✅ Capture & Mark Attendance</button>
+      <div class="status" id="attendanceStatus"></div>
+    </div>
+
+    <div class="card">
+      <h3>🏋️ Gym Membership Plans</h3>
+      <div class="plan-card" onclick="payUPI(700, 'Monthly - 1 Member')">
+        <div><div class="title">Monthly - 1 Member</div><div class="info">1 Month</div></div>
+        <div class="price">₹700</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(1300, 'Monthly - 2 Members')">
+        <div><div class="title">Monthly - 2 Members <span class="badge">SAVE ₹100</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹1300</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(2400, 'Monthly - 4 Members')">
+        <div><div class="title">Monthly - 4 Members <span class="badge">SAVE ₹400</span></div><div class="info">Total for 4</div></div>
+        <div class="price">₹2400</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(3300, 'Monthly - 6 Members')">
+        <div><div class="title">Monthly - 6 Members <span class="badge">SAVE ₹900</span></div><div class="info">Total for 6</div></div>
+        <div class="price">₹3300</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(1900, '3 Months - 1 Member')">
+        <div><div class="title">3 Months - 1 Member</div><div class="info">3 Months</div></div>
+        <div class="price">₹1900</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(3800, '3 Months - 2 Members')">
+        <div><div class="title">3 Months - 2 Members <span class="badge">SAVE ₹200</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹3800</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(3500, '6 Months - 1 Member')">
+        <div><div class="title">6 Months - 1 Member</div><div class="info">6 Months</div></div>
+        <div class="price">₹3500</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(7000, '6 Months - 2 Members')">
+        <div><div class="title">6 Months - 2 Members <span class="badge">SAVE ₹700</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹7000</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(6500, '1 Year - 1 Member')">
+        <div><div class="title">1 Year - 1 Member</div><div class="info">12 Months</div></div>
+        <div class="price">₹6500</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(13000, '1 Year - 2 Members')">
+        <div><div class="title">1 Year - 2 Members <span class="badge">SAVE ₹1000</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹13000</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MORE -->
+  <div id="moreScreen" class="screen">
+    <div class="card">
+      <h3>🥗 Diet Plan — ₹300/month</h3>
+      <button onclick="payUPI(300, 'Diet Plan')">Buy Diet Plan - ₹300</button>
+    </div>
+    <div class="card">
+      <h3>🏋️ Personal Training</h3>
+      <div class="plan-card" onclick="payUPI(500, 'PT - 1 Person')">
+        <div><div class="title">1 Person</div><div class="info">Monthly</div></div>
+        <div class="price">₹500</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(1500, 'PT - Group')">
+        <div><div class="title">Group (4-5 log)</div><div class="info">Monthly Total</div></div>
+        <div class="price">₹1500</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>🤝 Referral System</h3>
+      <div class="wallet-box">
+        <div style="font-size:12px; color:#6b7280; font-weight:600;">WALLET BALANCE</div>
+        <div class="amount" id="walletBalance">₹0</div>
+      </div>
+      <input type="text" id="refCode" placeholder="Apna referral code" readonly>
+      <button onclick="shareReferral()">Share Referral on WhatsApp</button>
+    </div>
+    <div class="card">
+      <h3>🛍️ Gym Store</h3>
+      <div class="plan-card" onclick="payUPI(1500, 'Whey Protein 1kg')">
+        <div><div class="title">Whey Protein 1kg</div><div class="info">Supplement</div></div>
+        <div class="price">₹1500</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(499, 'Shaker Bottle')">
+        <div><div class="title">Shaker Bottle</div><div class="info">Accessories</div></div>
+        <div class="price">₹499</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(599, 'Gym T-Shirt')">
+        <div><div class="title">Gym T-Shirt</div><div class="info">Merch</div></div>
+        <div class="price">₹599</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>🏢 About Us</h3>
+      <p style="color:#4b5563; font-size:14px; line-height:1.7;">
+        <b style="color:#4a5fc1;">Transformation Fitness</b><br>
+        ✅ Fully Air Conditioned (AC) Gym<br>
+        ✅ Certified Trainers<br>
+        ✅ Diet Consultation<br>
+        ✅ Group Training<br><br>
+        📞 Contact: <b style="color:#4a5fc1;">8373987562</b><br>
+        ⏰ Timing: 5 AM – 10 PM
+      </p>
+    </div>
+  </div>
+
+  <!-- PAYMENT -->
+  <div id="paymentScreen" class="screen">
+    <div class="card">
+      <h3>💳 Payment Proof</h3>
+      <p id="paymentItem" style="color:#4a5fc1; font-size:17px; font-weight:700; margin-bottom:12px;"></p>
+      <p style="color:#4b5563; font-size:14px; margin-bottom:6px;">UPI ID: <b style="color:#4a90e2;">9540078083@ikwik</b></p>
+      <p style="color:#6b7280; font-size:12px; margin-bottom:14px;">Name: Sangita Devi (Transformation Fitness)</p>
+      <input type="text" id="utrInput" placeholder="Enter UTR / Transaction ID">
+      <button onclick="submitPayment()">Submit Payment Proof</button>
+      <div id="paymentStatus" class="status"></div>
+      <button class="secondary" onclick="showScreen('homeScreen')">⬅ Back to Home</button>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-nav" id="bottomNav" style="display:none;">
+  <div class="nav-item active" onclick="navTo('homeScreen', this)"><span>🏠</span>Home</div>
+  <div class="nav-item" onclick="navTo('moreScreen', this)"><span>📋</span>More</div>
+  <div class="nav-item" onclick="logout()"><span>🚪</span>Logout</div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyDC9n152_iTtbX8SAlyyMV4S_o7pzuuPUo",
+    authDomain: "transformationfitness-fef6e.firebaseapp.com",
+    projectId: "transformationfitness-fef6e",
+    storageBucket: "transformationfitness-fef6e.firebasestorage.app",
+    messagingSenderId: "781698543624",
+    appId: "1:781698543624:web:120936b5be8650adaca1bd"
+  };
+
+  const APPS_SCRIPT_URL = "YAHAN_APPS_SCRIPT_URL";
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  let currentPaymentItem = '';
+  const UPI_ID = "9540078083@ikwik";
+  const UPI_NAME = "Transformation Fitness";
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+  function navTo(id, el) {
+    showScreen(id);
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    if (el) el.classList.add('active');
+  }
+
+  function mobileToEmail(mobile) { return mobile + "@tf.gym"; }
+
+  async function register() {
+    const name = document.getElementById('regName').value.trim();
+    const mobile = document.getElementById('regMobile').value.trim();
+    const pass = document.getElementById('regPass').value;
+    const err = document.getElementById('regError');
+    err.textContent = '';
+    if (!name) return err.textContent = 'Naam daalo';
+    if (mobile.length !== 10) return err.textContent = '10 digit mobile number daalo';
+    if (pass.length < 8) return err.textContent = 'Password kam se kam 8 characters ka ho';
+
+    try {
+      const cred = await auth.createUserWithEmailAndPassword(mobileToEmail(mobile), pass);
+      await db.collection('users').doc(cred.user.uid).set({
+        name, mobile, wallet: 0, createdAt: new Date().toISOString()
+      });
+      alert('Account ban gaya! Ab login karo.');
+      await auth.signOut();
+      showScreen('loginScreen');
+    } catch (e) {
+      if (e.code === 'auth/email-already-in-use') err.textContent = 'Ye number already registered hai';
+      else err.textContent = e.message;
+    }
+  }
+
+  async function login() {
+    const mobile = document.getElementById('loginMobile').value.trim();
+    const pass = document.getElementById('loginPass').value;
+    const err = document.getElementById('loginError');
+    err.textContent = '';
+    if (mobile.length !== 10) return err.textContent = '10 digit mobile number daalo';
+
+    try {
+      await auth.signInWithEmailAndPassword(mobileToEmail(mobile), pass);
+    } catch (e) {
+      err.textContent = 'Galat number ya password';
+    }
+  }
+
+  async function forgotPassword() {
+    const mobile = prompt('Registered mobile number daalo:');
+    if (!mobile || mobile.length !== 10) return alert('10 digit number daalo');
+    try {
+      await auth.sendPasswordResetEmail(mobileToEmail(mobile));
+      alert('Password reset ho gaya! Par admin se bhi confirm karo 8373987562.');
+    } catch (e) { alert(e.message); }
+  }
+
+  function logout() {
+    auth.signOut().then(() => location.reload());
+  }
+
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('liveTime').textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+    document.getElementById('liveDate').textContent = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  function updateWallet() {
+    const user = auth.currentUser;
+    if (!user) return;
+    db.collection('users').doc(user.uid).onSnapshot(doc => {
+      if (doc.exists) {
+        const d = doc.data();
+        document.getElementById('walletBalance').textContent = '₹' + (d.wallet || 0);
+        document.getElementById('refCode').value = d.mobile;
+      }
+    });
+  }
+
+  function shareReferral() {
+    const code = document.getElementById('refCode').value;
+    const msg = `Join Transformation Fitness (Fully AC Gym)! Use my referral code ${code} and get discount. Contact 8373987562`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  }
+
+  function payUPI(amount, itemName) {
+    currentPaymentItem = itemName + ' — ₹' + amount;
+    const upiLink = `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent(UPI_NAME)}&am=${amount}&cu=INR&tn=${encodeURIComponent(itemName)}`;
+    window.location.href = upiLink;
+    setTimeout(() => {
+      document.getElementById('paymentItem').textContent = currentPaymentItem;
+      document.getElementById('paymentStatus').textContent = '';
+      document.getElementById('utrInput').value = '';
+      showScreen('paymentScreen');
+    }, 1500);
+  }
+
+  let stream = null;
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      const video = document.getElementById('camera');
+      video.srcObject = stream;
+      video.classList.add('active');
+      document.getElementById('startCamBtn').style.display = 'none';
+      document.getElementById('captureBtn').style.display = 'block';
+    } catch (e) { alert('Camera permission do: ' + e.message); }
+  }
+
+  async function captureAttendance() {
+    const video = document.getElementById('camera');
+    const canvas = document.getElementById('photoCanvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    canvas.classList.add('active');
+    if (stream) stream.getTracks().forEach(t => t.stop());
+
+    const user = auth.currentUser;
+    const userDoc = await db.collection('users').doc(user.uid).get();
+    const userData = userDoc.data();
+
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const dateStr = now.toLocaleDateString('en-IN');
+
+    try {
+      await db.collection('attendance').add({
+        uid: user.uid, name: userData.name, mobile: userData.mobile,
+        date: dateStr, time: timeStr, timestamp: now.toISOString()
+      });
+      document.getElementById('attendanceStatus').textContent = '✅ Attendance Marked: ' + userData.name + ' at ' + timeStr;
+      document.getElementById('captureBtn').style.display = 'none';
+      document.getElementById('startCamBtn').style.display = 'block';
+      document.getElementById('startCamBtn').textContent = '📷 Retake Face Attendance';
+    } catch (e) {
+      document.getElementById('attendanceStatus').textContent = '❌ Error: ' + e.message;
+    }
+  }
+
+  async function submitPayment() {
+    const utr = document.getElementById('utrInput').value.trim();
+    if (utr.length < 6) return document.getElementById('paymentStatus').textContent = '❌ Sahi UTR daalo';
+
+    const user = auth.currentUser;
+    const userDoc = await db.collection('users').doc(user.uid).get();
+    const userData = userDoc.data();
+
+    try {
+      await db.collection('payments').add({
+        uid: user.uid, name: userData.name, mobile: userData.mobile,
+        item: currentPaymentItem, utr, status: 'pending',
+        createdAt: new Date().toISOString()
+      });
+
+      if (APPS_SCRIPT_URL && APPS_SCRIPT_URL !== 'YAHAN_APPS_SCRIPT_URL') {
+        fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: userData.name, mobile: userData.mobile,
+            item: currentPaymentItem, utr: utr, uid: user.uid
+          })
+        }).catch(() => {});
+      }
+
+      document.getElementById('paymentStatus').textContent = '✅ Payment proof submitted! Admin verify karega.';
+    } catch (e) {
+      document.getElementById('paymentStatus').textContent = '❌ Error: ' + e.message;
+    }
+  }
+
+  auth.onAuthStateChanged(async (user) => {
+    if (user) {
+      const userDoc = await db.collection('users').doc(user.uid).get();
+      const userData = userDoc.data();
+      document.getElementById('welcomeUser').textContent = 'Welcome, ' + (userData?.name || '') + '!';
+      document.getElementById('bottomNav').style.display = 'flex';
+      showScreen('homeScreen');
+      updateClock(); setInterval(updateClock, 1000);
+      updateWallet();
+    } else {
+      document.getElementById('bottomNav').style.display = 'none';
+    }
+  });
+</script>
+</body>
+</html>
