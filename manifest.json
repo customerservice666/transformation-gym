@@ -1,24 +1,31 @@
 {
   "name": "Transformation Fitness",
   "short_name": "TF Gym",
+  "description": "Transformation Fitness - Fully AC Gym Member App",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#080808",
+  "background_color": "#f5f7fa",
   "theme_color": "#4a90e2",
   "icons": [
     {
-      "src": "https://dummyimage.com/192x192/4a90e2/ffffff.png&text=TF",
+      "src": "./logo.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "https://dummyimage.com/512x512/4a90e2/ffffff.png&text=TF",
+      "src": "./logo.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
