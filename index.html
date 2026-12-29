@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -55,6 +56,7 @@
     <p>Fully AC Gym • Member App</p>
   </div>
 
+  <!-- REGISTER -->
   <div id="registerScreen" class="screen active">
     <div class="card">
       <h3>Create Account</h3>
@@ -67,6 +69,7 @@
     </div>
   </div>
 
+  <!-- LOGIN -->
   <div id="loginScreen" class="screen">
     <div class="card">
       <h3>Welcome Back</h3>
@@ -79,6 +82,7 @@
     </div>
   </div>
 
+  <!-- HOME -->
   <div id="homeScreen" class="screen">
     <div class="card profile-pic-box">
       <div id="profilePhotoContainer"></div>
@@ -136,6 +140,7 @@
     </div>
   </div>
 
+  <!-- MORE -->
   <div id="moreScreen" class="screen">
     <div class="card">
       <h3>🥗 Diet Plan — ₹300/month</h3>
@@ -190,6 +195,7 @@
     </div>
   </div>
 
+  <!-- PAYMENT -->
   <div id="paymentScreen" class="screen">
     <div class="card">
       <h3>💳 Payment Proof</h3>
@@ -511,11 +517,12 @@
           const img = new Image();
           img.onload = () => {
             const canvas = document.createElement('canvas');
-            const maxSize = 600;
-            canvas.width = maxSize;
-            canvas.height = (img.height / img.width) * maxSize;
+            const maxW = 500;
+            const scale = Math.min(1, maxW / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
             canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', 0.6));
+            resolve(canvas.toDataURL('image/jpeg', 0.5));
           };
           img.src = e.target.result;
         };
@@ -528,30 +535,30 @@
     else if (currentPaymentItem.includes("6 Months")) months = 6;
     else if (currentPaymentItem.includes("3 Months")) months = 3;
 
+    if (APPS_SCRIPT_URL) {
+      fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: userData.name, mobile: userData.mobile,
+          item: currentPaymentItem, utr: utr, uid: user.uid,
+          months: months, screenshot: screenshotBase64
+        })
+      }).catch(() => {});
+    }
+
     try {
       await db.collection('payments').add({
         uid: user.uid, name: userData.name, mobile: userData.mobile,
         item: currentPaymentItem, utr, status: 'pending',
-        screenshot: screenshotBase64,
+        screenshot: (screenshotBase64 && screenshotBase64.length < 700000) ? screenshotBase64 : null,
         planMonths: months,
         createdAt: new Date().toISOString()
       });
 
-      if (APPS_SCRIPT_URL) {
-        fetch(APPS_SCRIPT_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: userData.name, mobile: userData.mobile,
-            item: currentPaymentItem, utr: utr, uid: user.uid,
-            months: months, screenshot: screenshotBase64
-          })
-        }).catch(() => {});
-      }
-
       document.getElementById('paymentStatus').textContent = '⏳ Payment submitted! Admin approval ka wait karo.';
     } catch (e) {
-      document.getElementById('paymentStatus').textContent = '❌ Error: ' + e.message;
+      document.getElementById('paymentStatus').textContent = '⚠️ Data save issue, par notification bhej diya gaya.';
     }
   }
 
