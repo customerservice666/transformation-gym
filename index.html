@@ -41,6 +41,11 @@
   .nav-item span { display: block; font-size: 22px; margin-bottom: 2px; }
   .wallet-box { background: linear-gradient(135deg, #e0e7ff, #ddd6fe); border-radius: 16px; padding: 18px; text-align: center; margin-bottom: 12px; }
   .wallet-box .amount { color: #4a5fc1; font-size: 30px; font-weight: 900; }
+  .profile-pic-box { text-align: center; margin-bottom: 16px; }
+  .profile-pic { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid #4a90e2; margin-bottom: 8px; }
+  .profile-pic-placeholder { width: 100px; height: 100px; border-radius: 50%; background: #e0e7ff; display: inline-flex; align-items: center; justify-content: center; font-size: 40px; margin-bottom: 8px; }
+  .expiry-badge { background: #10b981; color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block; margin-top: 6px; }
+  .expiry-badge.expired { background: #ef4444; }
 </style>
 </head>
 <body>
@@ -75,15 +80,26 @@
   </div>
 
   <div id="homeScreen" class="screen">
+    <div class="card profile-pic-box">
+      <div id="profilePhotoContainer"></div>
+      <button onclick="openProfilePhotoUpload()" id="uploadPhotoBtn" class="secondary">📷 Upload Profile Photo (For Attendance)</button>
+      <input type="file" id="profilePhotoInput" accept="image/*" capture="user" style="display:none;" onchange="saveProfilePhoto(event)">
+      <p id="profilePhotoStatus" style="font-size:12px; color:#6b7280; margin-top:6px;"></p>
+    </div>
+
     <div class="attendance-top">
       <h2>📸 MARK ATTENDANCE</h2>
       <p id="welcomeUser">Welcome!</p>
       <div class="time-display" id="liveTime">--:--:--</div>
       <div class="date-display" id="liveDate">--</div>
-      <video id="camera" autoplay playsinline></video>
-      <canvas id="photoCanvas"></canvas>
-      <button onclick="startCamera()" id="startCamBtn">📷 Open Camera for Face Attendance</button>
-      <button onclick="captureAttendance()" id="captureBtn" style="display:none;">✅ Capture & Mark Attendance</button>
+      <div id="membershipStatus"></div>
+
+      <div style="margin: 10px 0;">
+        <input type="text" id="manualLocation" placeholder="📍 Apna area / address likho" style="padding:12px; font-size:13px;">
+        <button onclick="getAutoLocation()" style="padding:10px; font-size:12px; background:#e0e7ff; color:#4a5fc1; box-shadow:none; margin-bottom:8px;">📍 Auto Location Use Karo (GPS)</button>
+      </div>
+
+      <button onclick="markAttendanceWithProfilePhoto()" id="attendanceBtn">✅ MARK ATTENDANCE (Using Profile Photo)</button>
       <div class="status" id="attendanceStatus"></div>
     </div>
 
@@ -109,25 +125,13 @@
         <div><div class="title">3 Months - 1 Member</div><div class="info">3 Months</div></div>
         <div class="price">₹1900</div>
       </div>
-      <div class="plan-card" onclick="payUPI(3800, '3 Months - 2 Members')">
-        <div><div class="title">3 Months - 2 Members <span class="badge">SAVE ₹200</span></div><div class="info">Total for 2</div></div>
-        <div class="price">₹3800</div>
-      </div>
       <div class="plan-card" onclick="payUPI(3500, '6 Months - 1 Member')">
         <div><div class="title">6 Months - 1 Member</div><div class="info">6 Months</div></div>
         <div class="price">₹3500</div>
       </div>
-      <div class="plan-card" onclick="payUPI(7000, '6 Months - 2 Members')">
-        <div><div class="title">6 Months - 2 Members <span class="badge">SAVE ₹700</span></div><div class="info">Total for 2</div></div>
-        <div class="price">₹7000</div>
-      </div>
       <div class="plan-card" onclick="payUPI(6500, '1 Year - 1 Member')">
         <div><div class="title">1 Year - 1 Member</div><div class="info">12 Months</div></div>
         <div class="price">₹6500</div>
-      </div>
-      <div class="plan-card" onclick="payUPI(13000, '1 Year - 2 Members')">
-        <div><div class="title">1 Year - 2 Members <span class="badge">SAVE ₹1000</span></div><div class="info">Total for 2</div></div>
-        <div class="price">₹13000</div>
       </div>
     </div>
   </div>
@@ -192,6 +196,8 @@
       <p id="paymentItem" style="color:#4a5fc1; font-size:17px; font-weight:700; margin-bottom:12px;"></p>
       <p style="color:#4b5563; font-size:14px; margin-bottom:6px;">UPI ID: <b style="color:#4a90e2;">9540078083@ikwik</b></p>
       <p style="color:#6b7280; font-size:12px; margin-bottom:14px;">Name: Sangita Devi (Transformation Fitness)</p>
+      <label style="display:block; font-size:13px; color:#4b5563; margin-bottom:6px; font-weight:600;">Payment Screenshot Upload karo:</label>
+      <input type="file" id="paymentScreenshot" accept="image/*" style="margin-bottom:12px;">
       <input type="text" id="utrInput" placeholder="Enter UTR / Transaction ID">
       <button onclick="submitPayment()">Submit Payment Proof</button>
       <div id="paymentStatus" class="status"></div>
@@ -220,7 +226,6 @@
     appId: "1:781698543624:web:120936b5be8650adaca1bd"
   };
 
-  // ✅ TELEBOT CREATOR WEBHOOK URL (tera)
   const APPS_SCRIPT_URL = "https://transformation-gym-ten.vercel.app/api/webhook";
 
   firebase.initializeApp(firebaseConfig);
@@ -256,7 +261,9 @@
     try {
       const cred = await auth.createUserWithEmailAndPassword(mobileToEmail(mobile), pass);
       await db.collection('users').doc(cred.user.uid).set({
-        name, mobile, wallet: 0, createdAt: new Date().toISOString()
+        name, mobile, wallet: 0, profilePhoto: null,
+        membershipActive: false, membershipExpiry: null,
+        createdAt: new Date().toISOString()
       });
       alert('Account ban gaya! Ab login karo.');
       await auth.signOut();
@@ -286,7 +293,7 @@
     if (!mobile || mobile.length !== 10) return alert('10 digit number daalo');
     try {
       await auth.sendPasswordResetEmail(mobileToEmail(mobile));
-      alert('Password reset ho gaya! Par admin se bhi confirm karo 8373987562.');
+      alert('Password reset link bheja gaya hai.');
     } catch (e) { alert(e.message); }
   }
 
@@ -300,7 +307,7 @@
     document.getElementById('liveDate').textContent = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  function updateWallet() {
+  function updateUserUI() {
     const user = auth.currentUser;
     if (!user) return;
     db.collection('users').doc(user.uid).onSnapshot(doc => {
@@ -308,6 +315,32 @@
         const d = doc.data();
         document.getElementById('walletBalance').textContent = '₹' + (d.wallet || 0);
         document.getElementById('refCode').value = d.mobile;
+
+        const container = document.getElementById('profilePhotoContainer');
+        const uploadBtn = document.getElementById('uploadPhotoBtn');
+        if (d.profilePhoto) {
+          container.innerHTML = `<img src="${d.profilePhoto}" class="profile-pic">`;
+          uploadBtn.textContent = '🔄 Change Profile Photo';
+          document.getElementById('profilePhotoStatus').textContent = '✅ Profile Photo Saved (Attendance ke liye ready)';
+        } else {
+          container.innerHTML = `<div class="profile-pic-placeholder">👤</div>`;
+          uploadBtn.textContent = '📷 Upload Profile Photo (Attendance ke liye)';
+          document.getElementById('profilePhotoStatus').textContent = '⚠️ Pehle Profile Photo upload karo';
+        }
+
+        const statusDiv = document.getElementById('membershipStatus');
+        if (d.membershipActive && d.membershipExpiry) {
+          const expiry = new Date(d.membershipExpiry);
+          const now = new Date();
+          if (expiry > now) {
+            const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+            statusDiv.innerHTML = `<span class="expiry-badge">✅ Active till ${expiry.toLocaleDateString('en-IN')} (${daysLeft} days left)</span>`;
+          } else {
+            statusDiv.innerHTML = `<span class="expiry-badge expired">❌ Membership Expired</span>`;
+          }
+        } else {
+          statusDiv.innerHTML = `<span class="expiry-badge expired">❌ No Active Membership</span>`;
+        }
       }
     });
   }
@@ -316,6 +349,136 @@
     const code = document.getElementById('refCode').value;
     const msg = `Join Transformation Fitness (Fully AC Gym)! Use my referral code ${code} and get discount. Contact 8373987562`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  }
+
+  function openProfilePhotoUpload() {
+    document.getElementById('profilePhotoInput').click();
+  }
+
+  async function saveProfilePhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const base64 = e.target.result;
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement('canvas');
+        const size = 300;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        const resizedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+
+        const user = auth.currentUser;
+        await db.collection('users').doc(user.uid).update({
+          profilePhoto: resizedBase64,
+          profilePhotoUpdatedAt: new Date().toISOString()
+        });
+        alert('Profile Photo save ho gayi!');
+      };
+      img.src = base64;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function getAutoLocation() {
+    if (!navigator.geolocation) {
+      alert('GPS available nahi hai');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+          const data = await res.json();
+          document.getElementById('manualLocation').value = data.display_name || `${lat}, ${lng}`;
+        } catch (e) {
+          document.getElementById('manualLocation').value = `${lat}, ${lng}`;
+        }
+      },
+      (err) => alert('GPS permission do: ' + err.message)
+    );
+  }
+
+  async function markAttendanceWithProfilePhoto() {
+    const user = auth.currentUser;
+    const userDoc = await db.collection('users').doc(user.uid).get();
+    const userData = userDoc.data();
+
+    if (!userData.profilePhoto) {
+      alert('❌ Pehle Profile Photo upload karo!');
+      return;
+    }
+
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    const dateStr = now.toLocaleDateString('en-IN');
+
+    const existing = await db.collection('attendance')
+      .where('uid', '==', user.uid)
+      .where('date', '==', dateStr)
+      .get();
+
+    if (!existing.empty) {
+      document.getElementById('attendanceStatus').textContent = '⚠️ Aaj ki attendance already lag chuki hai!';
+      return;
+    }
+
+    let address = document.getElementById('manualLocation').value.trim();
+    let lat = null, lng = null;
+
+    if (!address) {
+      try {
+        const pos = await new Promise((resolve, reject) =>
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 })
+        );
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+        address = `GPS: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      } catch (e) {
+        address = 'Location unavailable';
+      }
+    }
+
+    try {
+      await db.collection('attendance').add({
+        uid: user.uid, name: userData.name, mobile: userData.mobile,
+        date: dateStr, time: timeStr,
+        lat, lng, address,
+        photoUsed: 'profile_photo',
+        timestamp: now.toISOString()
+      });
+
+      document.getElementById('attendanceStatus').textContent = '✅ Attendance Marked: ' + userData.name + ' at ' + timeStr;
+
+      if (APPS_SCRIPT_URL) {
+        fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            attendance: true,
+            name: userData.name,
+            mobile: userData.mobile,
+            date: dateStr,
+            time: timeStr,
+            address: address,
+            location: address,
+            photo: userData.profilePhoto,
+            uid: user.uid
+          })
+        }).catch(() => {});
+      }
+    } catch (e) {
+      document.getElementById('attendanceStatus').textContent = '❌ Error: ' + e.message;
+    }
   }
 
   function payUPI(amount, itemName) {
@@ -330,49 +493,6 @@
     }, 1500);
   }
 
-  let stream = null;
-  async function startCamera() {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
-      const video = document.getElementById('camera');
-      video.srcObject = stream;
-      video.classList.add('active');
-      document.getElementById('startCamBtn').style.display = 'none';
-      document.getElementById('captureBtn').style.display = 'block';
-    } catch (e) { alert('Camera permission do: ' + e.message); }
-  }
-
-  async function captureAttendance() {
-    const video = document.getElementById('camera');
-    const canvas = document.getElementById('photoCanvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
-    canvas.classList.add('active');
-    if (stream) stream.getTracks().forEach(t => t.stop());
-
-    const user = auth.currentUser;
-    const userDoc = await db.collection('users').doc(user.uid).get();
-    const userData = userDoc.data();
-
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-    const dateStr = now.toLocaleDateString('en-IN');
-
-    try {
-      await db.collection('attendance').add({
-        uid: user.uid, name: userData.name, mobile: userData.mobile,
-        date: dateStr, time: timeStr, timestamp: now.toISOString()
-      });
-      document.getElementById('attendanceStatus').textContent = '✅ Attendance Marked: ' + userData.name + ' at ' + timeStr;
-      document.getElementById('captureBtn').style.display = 'none';
-      document.getElementById('startCamBtn').style.display = 'block';
-      document.getElementById('startCamBtn').textContent = '📷 Retake Face Attendance';
-    } catch (e) {
-      document.getElementById('attendanceStatus').textContent = '❌ Error: ' + e.message;
-    }
-  }
-
   async function submitPayment() {
     const utr = document.getElementById('utrInput').value.trim();
     if (utr.length < 6) return document.getElementById('paymentStatus').textContent = '❌ Sahi UTR daalo';
@@ -381,10 +501,39 @@
     const userDoc = await db.collection('users').doc(user.uid).get();
     const userData = userDoc.data();
 
+    const fileInput = document.getElementById('paymentScreenshot');
+    let screenshotBase64 = null;
+
+    if (fileInput.files && fileInput.files[0]) {
+      screenshotBase64 = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxSize = 600;
+            canvas.width = maxSize;
+            canvas.height = (img.height / img.width) * maxSize;
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.6));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(fileInput.files[0]);
+      });
+    }
+
+    let months = 1;
+    if (currentPaymentItem.includes("1 Year")) months = 12;
+    else if (currentPaymentItem.includes("6 Months")) months = 6;
+    else if (currentPaymentItem.includes("3 Months")) months = 3;
+
     try {
       await db.collection('payments').add({
         uid: user.uid, name: userData.name, mobile: userData.mobile,
         item: currentPaymentItem, utr, status: 'pending',
+        screenshot: screenshotBase64,
+        planMonths: months,
         createdAt: new Date().toISOString()
       });
 
@@ -394,12 +543,13 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name: userData.name, mobile: userData.mobile,
-            item: currentPaymentItem, utr: utr, uid: user.uid
+            item: currentPaymentItem, utr: utr, uid: user.uid,
+            months: months, screenshot: screenshotBase64
           })
         }).catch(() => {});
       }
 
-      document.getElementById('paymentStatus').textContent = '✅ Payment proof submitted! Admin verify karega.';
+      document.getElementById('paymentStatus').textContent = '⏳ Payment submitted! Admin approval ka wait karo.';
     } catch (e) {
       document.getElementById('paymentStatus').textContent = '❌ Error: ' + e.message;
     }
@@ -413,7 +563,7 @@
       document.getElementById('bottomNav').style.display = 'flex';
       showScreen('homeScreen');
       updateClock(); setInterval(updateClock, 1000);
-      updateWallet();
+      updateUserUI();
     } else {
       document.getElementById('bottomNav').style.display = 'none';
     }
