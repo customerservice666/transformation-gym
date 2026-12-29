@@ -50,7 +50,6 @@
     <p>Fully AC Gym • Member App</p>
   </div>
 
-  <!-- REGISTER -->
   <div id="registerScreen" class="screen active">
     <div class="card">
       <h3>Create Account</h3>
@@ -63,7 +62,6 @@
     </div>
   </div>
 
-  <!-- LOGIN -->
   <div id="loginScreen" class="screen">
     <div class="card">
       <h3>Welcome Back</h3>
@@ -76,7 +74,6 @@
     </div>
   </div>
 
-  <!-- HOME -->
   <div id="homeScreen" class="screen">
     <div class="attendance-top">
       <h2>📸 MARK ATTENDANCE</h2>
@@ -135,7 +132,6 @@
     </div>
   </div>
 
-  <!-- MORE -->
   <div id="moreScreen" class="screen">
     <div class="card">
       <h3>🥗 Diet Plan — ₹300/month</h3>
@@ -190,7 +186,6 @@
     </div>
   </div>
 
-  <!-- PAYMENT -->
   <div id="paymentScreen" class="screen">
     <div class="card">
       <h3>💳 Payment Proof</h3>
@@ -211,7 +206,6 @@
   <div class="nav-item" onclick="logout()"><span>🚪</span>Logout</div>
 </div>
 
-<!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
@@ -226,7 +220,8 @@
     appId: "1:781698543624:web:120936b5be8650adaca1bd"
   };
 
-  const APPS_SCRIPT_URL = "https://api.telebotcreator.com/webhook/xxxxx/payment";
+  // ✅ TELEBOT CREATOR WEBHOOK URL (tera)
+  const APPS_SCRIPT_URL = "https://api.telebotcreator.com/new-webhook?data=gAAAAABrM4gIgmC9YbuYV8SwR_z9HYfd_411A1fe7EgInTDdkTAHklB9db7_C5WPrv24o2bEKmzNIG0ZPLesmf5iKkx-3zVCziXvqsST1gL3ntPeMRz10VTNAsgqWrqSyMZ7WZ0WZDog4R6wW_bl48IG_WFYILy-oSu23AvZ8P7Ccn5i6V5phJ5Bu6LwLcpkNtTG4VpulvN";
 
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth();
@@ -393,7 +388,7 @@
         createdAt: new Date().toISOString()
       });
 
-      if (APPS_SCRIPT_URL && APPS_SCRIPT_URL !== 'YAHAN_APPS_SCRIPT_URL') {
+      if (APPS_SCRIPT_URL) {
         fetch(APPS_SCRIPT_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
