@@ -1,4 +1,3 @@
-
 export default async function handler(req, res) {
   const BOT = "9252933192:AAGXm7twWI1hl3Xu8pv0TVyujudEglktnGk";
   const ADMIN = "5787077279";
@@ -8,7 +7,7 @@ export default async function handler(req, res) {
   try {
     const d = req.body || {};
 
-    // ============ 1. PAYMENT REQUEST (Screenshot + Approve/Reject) ============
+    // ===== 1. PAYMENT REQUEST =====
     if (d.utr) {
       const caption =
         `💰 NEW PAYMENT REQUEST\n\n` +
@@ -24,48 +23,43 @@ export default async function handler(req, res) {
         ]]
       };
 
-      // Agar screenshot hai to FormData se photo bhejo (Telegram format)
+      // Pehle TEXT + BUTTONS bhejo (ye 100% pahunchega)
+      await fetch(`https://api.telegram.org/bot${BOT}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: ADMIN,
+          text: caption,
+          reply_markup: buttons
+        })
+      });
+
+      // Screenshot ho to alag se photo bhejo (FormData se)
       if (d.screenshot && d.screenshot.startsWith("data:image")) {
         try {
           const base64Data = d.screenshot.split(",")[1];
           const buffer = Buffer.from(base64Data, "base64");
-          const form = new FormData();
-          form.append("chat_id", ADMIN);
-          form.append("photo", new Blob([buffer], { type: "image/jpeg" }), "payment.jpg");
-          form.append("caption", caption);
-          form.append("reply_markup", JSON.stringify(buttons));
 
-          await fetch(`https://api.telegram.org/bot${BOT}/sendPhoto`, {
-            method: "POST",
-            body: form
-          });
+          if (typeof FormData !== "undefined" && typeof Blob !== "undefined") {
+            const form = new FormData();
+            form.append("chat_id", ADMIN);
+            form.append("photo", new Blob([buffer], { type: "image/jpeg" }), "payment.jpg");
+            form.append("caption", caption);
+
+            await fetch(`https://api.telegram.org/bot${BOT}/sendPhoto`, {
+              method: "POST",
+              body: form
+            });
+          }
         } catch (photoErr) {
-          // Agar photo fail ho to text + buttons bhejo
-          await fetch(`https://api.telegram.org/bot${BOT}/sendMessage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              chat_id: ADMIN,
-              text: caption,
-              reply_markup: buttons
-            })
-          });
+          // Photo fail ho to koi baat nahi, text + buttons already ja chuke hain
         }
-      } else {
-        await fetch(`https://api.telegram.org/bot${BOT}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: ADMIN,
-            text: caption,
-            reply_markup: buttons
-          })
-        });
       }
+
       return res.status(200).json({ ok: true });
     }
 
-    // ============ 2. ATTENDANCE ============
+    // ===== 2. ATTENDANCE =====
     if (d.attendance) {
       const caption =
         `📸 ATTENDANCE MARKED\n\n` +
@@ -83,7 +77,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ============ 3. TELEGRAM BUTTON CLICK (Approve/Reject) ============
+    // ===== 3. APPROVE / REJECT BUTTON CLICK =====
     if (d.callback_query) {
       const cb = d.callback_query;
       const parts = cb.data.split("_");
@@ -99,10 +93,11 @@ export default async function handler(req, res) {
         })
       });
 
-      const statusText = `🔢 UTR: ${utr}\n\n` + (action === "approve" ? "✅ APPROVED by Admin" : "❌ REJECTED by Admin");
-      const hasPhoto = cb.message && cb.message.photo && cb.message.photo.length > 0;
+      const statusText = `🔢 UTR: ${utr}\n\n` + (action === "approve" ? "✅ APPROVED" : "❌ REJECTED");
 
-      if (hasPhoto) {
+      // Message photo ho ya text ho, dono case handle karo
+      const isPhoto = cb.message && cb.message.photo && cb.message.photo.length > 0;
+      if (isPhoto) {
         await fetch(`https://api.telegram.org/bot${BOT}/editMessageCaption`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -126,7 +121,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ============ 4. ADMIN COMMANDS ============
+    // ===== 4. ADMIN COMMANDS =====
     if (d.message && d.message.text) {
       const text = d.message.text.trim();
       const chatId = d.message.chat.id;
