@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Transformation Fitness</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4a90e2">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
@@ -518,7 +520,6 @@
     else if (currentPaymentItem.includes("6 Months")) months = 6;
     else if (currentPaymentItem.includes("3 Months")) months = 3;
 
-    // 1. Telegram Webhook ko bhejo (Approve/Reject buttons ke liye)
     if (APPS_SCRIPT_URL) {
       fetch(APPS_SCRIPT_URL, {
         method: 'POST',
@@ -534,7 +535,6 @@
       }).catch(() => {});
     }
 
-    // 2. Firestore me save karo
     try {
       await db.collection('payments').add({
         uid: user.uid,
@@ -565,6 +565,11 @@
       document.getElementById('bottomNav').style.display = 'none';
     }
   });
+
+  // PWA Service Worker Registration
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
 </script>
 </body>
 </html>
