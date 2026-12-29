@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,8 +23,6 @@
   .screen.active { display: block; }
   .attendance-top { background: linear-gradient(135deg, #e0e7ff, #ddd6fe, #dbeafe); border-radius: 28px; padding: 22px 18px; margin-bottom: 16px; text-align: center; }
   .attendance-top h2 { color: #1a1a2e; font-size: 20px; font-weight: 900; }
-  video, canvas { width: 100%; border-radius: 16px; margin: 10px 0; display: none; border: 2px solid #fff; }
-  video.active, canvas.active { display: block; }
   .time-display { color: #4a5fc1; font-size: 30px; font-weight: 900; margin: 8px 0; }
   .date-display { color: #6b7280; font-size: 13px; margin-bottom: 10px; }
   .status { color: #10b981; font-size: 14px; margin-top: 8px; font-weight: 700; }
@@ -129,13 +126,25 @@
         <div><div class="title">3 Months - 1 Member</div><div class="info">3 Months</div></div>
         <div class="price">₹1900</div>
       </div>
+      <div class="plan-card" onclick="payUPI(3800, '3 Months - 2 Members')">
+        <div><div class="title">3 Months - 2 Members <span class="badge">SAVE ₹200</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹3800</div>
+      </div>
       <div class="plan-card" onclick="payUPI(3500, '6 Months - 1 Member')">
         <div><div class="title">6 Months - 1 Member</div><div class="info">6 Months</div></div>
         <div class="price">₹3500</div>
       </div>
+      <div class="plan-card" onclick="payUPI(7000, '6 Months - 2 Members')">
+        <div><div class="title">6 Months - 2 Members <span class="badge">SAVE ₹700</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹7000</div>
+      </div>
       <div class="plan-card" onclick="payUPI(6500, '1 Year - 1 Member')">
         <div><div class="title">1 Year - 1 Member</div><div class="info">12 Months</div></div>
         <div class="price">₹6500</div>
+      </div>
+      <div class="plan-card" onclick="payUPI(13000, '1 Year - 2 Members')">
+        <div><div class="title">1 Year - 2 Members <span class="badge">SAVE ₹1000</span></div><div class="info">Total for 2</div></div>
+        <div class="price">₹13000</div>
       </div>
     </div>
   </div>
@@ -195,15 +204,13 @@
     </div>
   </div>
 
-  <!-- PAYMENT -->
+  <!-- PAYMENT (Only UTR) -->
   <div id="paymentScreen" class="screen">
     <div class="card">
       <h3>💳 Payment Proof</h3>
       <p id="paymentItem" style="color:#4a5fc1; font-size:17px; font-weight:700; margin-bottom:12px;"></p>
       <p style="color:#4b5563; font-size:14px; margin-bottom:6px;">UPI ID: <b style="color:#4a90e2;">9540078083@ikwik</b></p>
       <p style="color:#6b7280; font-size:12px; margin-bottom:14px;">Name: Sangita Devi (Transformation Fitness)</p>
-      <label style="display:block; font-size:13px; color:#4b5563; margin-bottom:6px; font-weight:600;">Payment Screenshot Upload karo:</label>
-      <input type="file" id="paymentScreenshot" accept="image/*" style="margin-bottom:12px;">
       <input type="text" id="utrInput" placeholder="Enter UTR / Transaction ID">
       <button onclick="submitPayment()">Submit Payment Proof</button>
       <div id="paymentStatus" class="status"></div>
@@ -477,7 +484,6 @@
             time: timeStr,
             address: address,
             location: address,
-            photo: userData.profilePhoto,
             uid: user.uid
           })
         }).catch(() => {});
@@ -507,58 +513,42 @@
     const userDoc = await db.collection('users').doc(user.uid).get();
     const userData = userDoc.data();
 
-    const fileInput = document.getElementById('paymentScreenshot');
-    let screenshotBase64 = null;
-
-    if (fileInput.files && fileInput.files[0]) {
-      screenshotBase64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const maxW = 500;
-            const scale = Math.min(1, maxW / img.width);
-            canvas.width = img.width * scale;
-            canvas.height = img.height * scale;
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', 0.5));
-          };
-          img.src = e.target.result;
-        };
-        reader.readAsDataURL(fileInput.files[0]);
-      });
-    }
-
     let months = 1;
     if (currentPaymentItem.includes("1 Year")) months = 12;
     else if (currentPaymentItem.includes("6 Months")) months = 6;
     else if (currentPaymentItem.includes("3 Months")) months = 3;
 
+    // 1. Telegram Webhook ko bhejo (Approve/Reject buttons ke liye)
     if (APPS_SCRIPT_URL) {
       fetch(APPS_SCRIPT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: userData.name, mobile: userData.mobile,
-          item: currentPaymentItem, utr: utr, uid: user.uid,
-          months: months, screenshot: screenshotBase64
+          name: userData.name,
+          mobile: userData.mobile,
+          item: currentPaymentItem,
+          utr: utr,
+          uid: user.uid,
+          months: months
         })
       }).catch(() => {});
     }
 
+    // 2. Firestore me save karo
     try {
       await db.collection('payments').add({
-        uid: user.uid, name: userData.name, mobile: userData.mobile,
-        item: currentPaymentItem, utr, status: 'pending',
-        screenshot: (screenshotBase64 && screenshotBase64.length < 700000) ? screenshotBase64 : null,
+        uid: user.uid,
+        name: userData.name,
+        mobile: userData.mobile,
+        item: currentPaymentItem,
+        utr: utr,
+        status: 'pending',
         planMonths: months,
         createdAt: new Date().toISOString()
       });
-
       document.getElementById('paymentStatus').textContent = '⏳ Payment submitted! Admin approval ka wait karo.';
     } catch (e) {
-      document.getElementById('paymentStatus').textContent = '⚠️ Data save issue, par notification bhej diya gaya.';
+      document.getElementById('paymentStatus').textContent = '⚠️ Notification bhej diya gaya.';
     }
   }
 
