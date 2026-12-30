@@ -46,9 +46,69 @@
   .profile-pic-placeholder { width: 100px; height: 100px; border-radius: 50%; background: #e0e7ff; display: inline-flex; align-items: center; justify-content: center; font-size: 40px; margin-bottom: 8px; }
   .expiry-badge { background: #10b981; color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: inline-block; margin-top: 6px; }
   .expiry-badge.expired { background: #ef4444; }
+
+  /* OFFER POPUP STYLES */
+  .offer-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.88);
+    z-index: 99999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .offer-modal.active {
+    display: flex;
+  }
+  .offer-box {
+    position: relative;
+    max-width: 420px;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .offer-box img {
+    width: 100%;
+    max-height: 86vh;
+    object-fit: contain;
+    border-radius: 16px;
+    box-shadow: 0 0 40px rgba(255, 200, 0, 0.55);
+  }
+  .offer-close {
+    position: absolute;
+    top: -14px;
+    right: -6px;
+    width: 38px !important;
+    height: 38px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 50% !important;
+    background: #ff2a2a !important;
+    color: #fff !important;
+    font-size: 20px !important;
+    font-weight: 900 !important;
+    border: 2px solid #fff !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 100000;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6) !important;
+  }
 </style>
 </head>
 <body>
+
+<!-- 🔥 MEGA OFFER POPUP (Site open hote hi aayega) -->
+<div id="offerPopup" class="offer-modal">
+  <div class="offer-box">
+    <button class="offer-close" onclick="closeOfferPopup()">✕</button>
+    <img src="poster.jpg" alt="Newyear 2027 Mega Offer">
+  </div>
+</div>
+
 <div class="container">
   <div class="header">
     <h1>⚡ TRANSFORMATION FITNESS</h1>
@@ -250,6 +310,16 @@
   let currentPaymentItem = '';
   const UPI_ID = "9540078083@ikwik";
   const UPI_NAME = "Transformation Fitness";
+
+  // ===== OFFER POPUP FUNCTIONS =====
+  function closeOfferPopup() {
+    document.getElementById('offerPopup').classList.remove('active');
+  }
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      document.getElementById('offerPopup').classList.add('active');
+    }, 400);
+  });
 
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -566,7 +636,6 @@
     }
   });
 
-  // PWA Service Worker Registration
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(()=>{});
   }
