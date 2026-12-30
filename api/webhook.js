@@ -34,8 +34,8 @@ export default async function handler(req, res) {
         `📞 Phone: ${d.mobile}\n` +
         `🏋️ Item: ${d.item}\n` +
         `🔢 UTR: ${d.utr}\n\n` +
-        `👉 Approve command: /approve ${d.mobile}\n` +
-        `👉 Reject command: /reject ${d.mobile}`;
+        `👉 Approve: /approve ${d.mobile}\n` +
+        `👉 Reject: /reject ${d.mobile}`;
 
       const buttons = {
         inline_keyboard: [[
@@ -98,7 +98,6 @@ export default async function handler(req, res) {
 
       await processApproval(action, uid, utr);
 
-      // Button hata do taaki dobara na dabaya jaye
       if (cb.message && cb.message.message_id) {
         await fetch(`https://api.telegram.org/bot${BOT}/editMessageReplyMarkup`, {
           method: "POST",
@@ -149,6 +148,21 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      // ➖ /minus <mobile> [months]  (Membership hatane ya kam karne ke liye)
+      if (text.startsWith("/minus ")) {
+        const args = text.split(" ").filter(Boolean);
+        const mobile = args[1];
+        const minusMonths = args[2] ? parseInt(args[2]) : 0;
+
+        if (!mobile || mobile.length !== 10) {
+          await sendTelegram(BOT, chatId, "❌ Sahi mobile number daalo:\n`/minus 9540078083` (pura hatane ke liye)\nya `/minus 9540078083 1` (1 mahina kam karne ke liye)");
+          return res.status(200).json({ ok: true });
+        }
+
+        await minusByMobile(mobile, minusMonths, chatId);
+        return res.status(200).json({ ok: true });
+      }
+
       // 👥 /members
       if (text === "/members") {
         const members = await getCollection("users", 20);
@@ -179,7 +193,7 @@ export default async function handler(req, res) {
         latestPending.forEach((p, i) => {
           msg += `${i + 1}. 👤 ${p.name} | 📞 ${p.mobile}\n🏋️ ${p.item}\n🔢 UTR: ${p.utr}\n\n`;
         });
-        msg += `👉 Approve ke liye: /approve <mobile>\n👉 Reject ke liye: /reject <mobile>`;
+        msg += `👉 Approve: /approve <mobile>\n👉 Reject: /reject <mobile>`;
         await sendTelegram(BOT, chatId, msg);
         return res.status(200).json({ ok: true });
       }
@@ -211,9 +225,10 @@ export default async function handler(req, res) {
           `🤖 *TF-Gym Admin Bot Commands*\n\n` +
           `/members — Saare members ki list\n` +
           `/pending — Pending payments\n` +
-          `/approve <mobile> — Membership activate karo (e.g. /approve 9540078083)\n` +
-          `/approve <mobile> <months> — Direct mahine set karo\n` +
+          `/approve <mobile> — Membership activate karo\n` +
           `/reject <mobile> — Payment reject karo\n` +
+          `/minus <mobile> — Membership turant band karo\n` +
+          `/minus <mobile> <months> — Expiry se mahine kam karo\n` +
           `/search <mobile/naam> — Member dhundo\n` +
           `/help — Ye menu`;
         await sendTelegram(BOT, chatId, msg);
@@ -265,7 +280,6 @@ async function approveByMobile(mobile, forceMonths, chatId) {
     return;
   }
 
-  // Payment approved mark karo
   if (matchedPayment && matchedPayment._id) {
     await fetch(
       `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/payments/${matchedPayment._id}?key=${API_KEY}&updateMask.fieldPaths=status`,
@@ -277,13 +291,11 @@ async function approveByMobile(mobile, forceMonths, chatId) {
     ).catch(() => {});
   }
 
-  // Aaj (approval day) se expiry count
   const now = new Date();
   const expiry = new Date(now);
   expiry.setMonth(expiry.getMonth() + planMonths);
   const expiryISO = expiry.toISOString();
 
-  // User membership update
   if (user._id) {
     const patchRes = await fetch(
       `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${user._id}?key=${API_KEY}&updateMask.fieldPaths=membershipActive&updateMask.fieldPaths=membershipExpiry`,
@@ -305,7 +317,6 @@ async function approveByMobile(mobile, forceMonths, chatId) {
     }
   }
 
-  // Referral ₹70 bonus
   if (user.referredBy) {
     const refUser = users.find(u => String(u.mobile) === String(user.referredBy) || u._id === String(user.referredBy));
     if (refUser && refUser._id) {
@@ -368,6 +379,79 @@ async function rejectByMobile(mobile, chatId) {
   }
 
   await sendTelegram(BOT, chatId, `❌ *REJECTED*\n\n📞 Mobile: ${mobile}\nPending payments rejected: ${count}`);
+}
+
+// ==========================================
+// MEMBERSHIP MINUS / CANCEL KARNE WALA FUNCTION
+// ==========================================
+async function minusByMobile(mobile, minusMonths, chatId) {
+  const BOT = "9252933192:AAGXm7twWI1hl3Xu8pv0TVyujudEglktnGk";
+  const PROJECT_ID = "transformationfitness-fef6e";
+  const API_KEY = "AIzaSyDC9n152_iTtbX8SAlyyMV4S_o7pzuuPUo";
+
+  const users = await getCollection("users", 50);
+  const user = users.find(u => String(u.mobile) === String(mobile));
+  if (!user) {
+    await sendTelegram(BOT, chatId, `❌ Mobile ${mobile} ka koi user nahi mila!`);
+    return;
+  }
+
+  if (!user.membershipActive || !user.membershipExpiry) {
+    await sendTelegram(BOT, chatId, `⚠️ ${user.name} (${mobile}) ka koi active membership hi nahi hai.`);
+    return;
+  }
+
+  const currentExpiry = new Date(user.membershipExpiry);
+  let newActive = false;
+  let newExpiryISO = "";
+
+  if (minusMonths && minusMonths > 0) {
+    // Expiry se mahine kam karo
+    const newExpiry = new Date(currentExpiry);
+    newExpiry.setMonth(newExpiry.getMonth() - minusMonths);
+    newExpiryISO = newExpiry.toISOString();
+    newActive = newExpiry > new Date();
+  } else {
+    // Pura membership cancel
+    newActive = false;
+    newExpiryISO = "";
+  }
+
+  if (user._id) {
+    await fetch(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${user._id}?key=${API_KEY}&updateMask.fieldPaths=membershipActive&updateMask.fieldPaths=membershipExpiry`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            membershipActive: { booleanValue: newActive },
+            membershipExpiry: { stringValue: newExpiryISO }
+          }
+        })
+      }
+    ).catch(() => {});
+  }
+
+  if (minusMonths && minusMonths > 0) {
+    await sendTelegram(
+      BOT,
+      chatId,
+      `➖ *MEMBERSHIP MINUS*\n\n` +
+      `👤 ${user.name} (${user.mobile})\n` +
+      `➖ ${minusMonths} month(s) kam kiye gaye\n` +
+      `📅 Nayi Expiry: ${newExpiryISO ? new Date(newExpiryISO).toLocaleDateString("en-IN") : "—"}\n` +
+      `🏋️ Status: ${newActive ? "✅ Active" : "❌ Expired/Cancelled"}`
+    );
+  } else {
+    await sendTelegram(
+      BOT,
+      chatId,
+      `➖ *MEMBERSHIP CANCELLED*\n\n` +
+      `👤 ${user.name} (${user.mobile})\n` +
+      `❌ Membership ab Inactive kar di gayi hai.`
+    );
+  }
 }
 
 // ==========================================
