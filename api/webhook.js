@@ -26,14 +26,16 @@ export default async function handler(req, res) {
   try {
     const d = req.body || {};
 
-    // ===== 1. PAYMENT REQUEST =====
+    // ===== 1. PAYMENT REQUEST (From App) =====
     if (d.utr) {
       const caption =
         `💰 *NEW PAYMENT REQUEST*\n\n` +
         `👤 Name: ${d.name}\n` +
         `📞 Phone: ${d.mobile}\n` +
         `🏋️ Item: ${d.item}\n` +
-        `🔢 UTR: ${d.utr}`;
+        `🔢 UTR: ${d.utr}\n\n` +
+        `👉 Approve command: /approve ${d.mobile}\n` +
+        `👉 Reject command: /reject ${d.mobile}`;
 
       const buttons = {
         inline_keyboard: [[
@@ -55,7 +57,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ===== 2. ATTENDANCE =====
+    // ===== 2. ATTENDANCE (From App) =====
     if (d.attendance) {
       const caption =
         `📸 *ATTENDANCE MARKED*\n\n` +
@@ -77,7 +79,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ===== 3. APPROVE / REJECT BUTTON CLICK =====
+    // ===== 3. INLINE BUTTON CLICK (Approve/Reject) =====
     if (d.callback_query) {
       const cb = d.callback_query;
       const parts = cb.data.split("_");
@@ -94,160 +96,98 @@ export default async function handler(req, res) {
         })
       });
 
-      const statusText = `🔢 UTR: ${utr}\n\n` + (action === "approve" ? "✅ APPROVED by Admin" : "❌ REJECTED by Admin");
-      await fetch(`https://api.telegram.org/bot${BOT}/editMessageText`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: ADMIN,
-          message_id: cb.message.message_id,
-          text: statusText
-        })
-      });
+      await processApproval(action, uid, utr);
 
-      // Payments collection fetch karo (UTR se document dhoondhne ke liye)
-      const payRes = await fetch(
-        `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/payments?key=${API_KEY}`
-      );
-      const payData = await payRes.json();
-      let matchedPayment = null;
-
-      if (payData.documents) {
-        for (const p of payData.documents) {
-          if (p.fields?.utr?.stringValue === utr) {
-            matchedPayment = p;
-            break;
-          }
-        }
-      }
-
-      // Payment document ka status update karo
-      if (matchedPayment) {
-        const payId = matchedPayment.name.split("/").pop();
-        const newStatus = action === "approve" ? "approved" : "rejected";
-        await fetch(
-          `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/payments/${payId}?key=${API_KEY}&updateMask.fieldPaths=status`,
-          {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fields: { status: { stringValue: newStatus } } })
-          }
-        ).catch(() => {});
-      }
-
-      // Agar APPROVE hai to membership activate karo
-      if (action === "approve" && uid) {
-        try {
-          // 1. User document fetch karo
-          const userRes = await fetch(
-            `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${uid}?key=${API_KEY}`
-          );
-          const userDoc = await userRes.json();
-          const userFields = userDoc.fields || {};
-          const userMobile = userFields.mobile?.stringValue || "";
-
-          // 2. Plan ka duration nikalo
-          let planMonths = 1;
-          let itemName = "";
-
-          if (matchedPayment) {
-            itemName = matchedPayment.fields?.item?.stringValue || "";
-            const pm = matchedPayment.fields?.planMonths;
-            if (pm && (pm.integerValue || pm.doubleValue)) {
-              planMonths = parseInt(pm.integerValue || pm.doubleValue);
-            }
-          }
-
-          if (!planMonths || planMonths < 1) {
-            if (itemName.includes("1 Year")) planMonths = 12;
-            else if (itemName.includes("6 Months")) planMonths = 6;
-            else if (itemName.includes("3 Months")) planMonths = 3;
-            else planMonths = 1;
-          }
-
-          // 3. Expiry date = aaj (approval day) se planMonths mahine baad
-          const now = new Date();
-          const expiry = new Date(now);
-          expiry.setMonth(expiry.getMonth() + planMonths);
-          const expiryISO = expiry.toISOString();
-
-          // 4. User ka membership update karo
-          await fetch(
-            `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${uid}?key=${API_KEY}&updateMask.fieldPaths=membershipActive&updateMask.fieldPaths=membershipExpiry`,
-            {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                fields: {
-                  membershipActive: { booleanValue: true },
-                  membershipExpiry: { stringValue: expiryISO }
-                }
-              })
-            }
-          );
-
-          // 5. Referral bonus ₹70 (agar referredBy hai to)
-          const referredBy = userFields.referredBy?.stringValue;
-          if (referredBy) {
-            try {
-              const refRes = await fetch(
-                `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${referredBy}?key=${API_KEY}`
-              );
-              const refDoc = await refRes.json();
-              if (refDoc.fields) {
-                const currentWallet = parseInt(refDoc.fields.wallet?.integerValue || 0);
-                await fetch(
-                  `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${referredBy}?key=${API_KEY}&updateMask.fieldPaths=wallet`,
-                  {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      fields: { wallet: { integerValue: String(currentWallet + 70) } }
-                    })
-                  }
-                );
-              }
-            } catch (refErr) {}
-          }
-
-          // 6. Admin ko confirmation bhejo
-          await sendTelegram(
-            BOT,
-            ADMIN,
-            `✅ *MEMBERSHIP ACTIVATED*\n\n` +
-            `👤 User: ${userMobile}\n` +
-            `🏋️ Plan: ${itemName || planMonths + " Month"}\n` +
-            `📅 Expiry: ${expiry.toLocaleDateString("en-IN")}\n` +
-            `⏳ Duration: ${planMonths} month(s)`
-          );
-        } catch (err) {
-          await sendTelegram(BOT, ADMIN, `⚠️ Membership activate error: ${err.message}`);
-        }
+      // Button hata do taaki dobara na dabaya jaye
+      if (cb.message && cb.message.message_id) {
+        await fetch(`https://api.telegram.org/bot${BOT}/editMessageReplyMarkup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: ADMIN,
+            message_id: cb.message.message_id,
+            reply_markup: { inline_keyboard: [] }
+          })
+        }).catch(() => {});
       }
 
       return res.status(200).json({ ok: true });
     }
 
-    // ===== 4. ADMIN COMMANDS =====
+    // ===== 4. ADMIN TELEGRAM COMMANDS =====
     if (d.message && d.message.text) {
       const text = d.message.text.trim();
       const chatId = d.message.chat.id;
       if (String(chatId) !== ADMIN) return res.status(200).json({ ok: true });
 
+      // ✅ /approve <mobile> [months]
+      if (text.startsWith("/approve ")) {
+        const args = text.split(" ").filter(Boolean);
+        const mobile = args[1];
+        const forceMonths = args[2] ? parseInt(args[2]) : null;
+
+        if (!mobile || mobile.length !== 10) {
+          await sendTelegram(BOT, chatId, "❌ Sahi mobile number daalo:\n`/approve 9540078083`");
+          return res.status(200).json({ ok: true });
+        }
+
+        await approveByMobile(mobile, forceMonths, chatId);
+        return res.status(200).json({ ok: true });
+      }
+
+      // ❌ /reject <mobile>
+      if (text.startsWith("/reject ")) {
+        const args = text.split(" ").filter(Boolean);
+        const mobile = args[1];
+
+        if (!mobile || mobile.length !== 10) {
+          await sendTelegram(BOT, chatId, "❌ Sahi mobile number daalo:\n`/reject 9540078083`");
+          return res.status(200).json({ ok: true });
+        }
+
+        await rejectByMobile(mobile, chatId);
+        return res.status(200).json({ ok: true });
+      }
+
+      // 👥 /members
       if (text === "/members") {
-        const members = await getCollection("users");
+        const members = await getCollection("users", 20);
         let msg = `👥 *TOTAL MEMBERS: ${members.length}*\n\n`;
-        members.slice(0, 30).forEach((m, i) => {
+        members.slice(0, 20).forEach((m, i) => {
           const active = m.membershipActive === true || m.membershipActive === "true" ? "✅" : "❌";
-          msg += `${i + 1}. ${active} ${m.name} | 📞 ${m.mobile}\n`;
+          const exp = m.membershipExpiry ? new Date(m.membershipExpiry).toLocaleDateString("en-IN") : "—";
+          msg += `${i + 1}. ${active} ${m.name} | 📞 ${m.mobile}\n   Expiry: ${exp}\n`;
         });
         await sendTelegram(BOT, chatId, msg);
         return res.status(200).json({ ok: true });
       }
 
+      // ⏳ /pending
+      if (text === "/pending") {
+        const payments = await getCollection("payments", 50);
+        const allPending = payments.filter(p => p.status === "pending");
+        const latestPending = allPending
+          .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))
+          .slice(0, 5);
+
+        if (latestPending.length === 0) {
+          await sendTelegram(BOT, chatId, "✅ Koi pending payment nahi hai!");
+          return res.status(200).json({ ok: true });
+        }
+
+        let msg = `⏳ *PENDING PAYMENTS: ${allPending.length}* (Latest 5)\n\n`;
+        latestPending.forEach((p, i) => {
+          msg += `${i + 1}. 👤 ${p.name} | 📞 ${p.mobile}\n🏋️ ${p.item}\n🔢 UTR: ${p.utr}\n\n`;
+        });
+        msg += `👉 Approve ke liye: /approve <mobile>\n👉 Reject ke liye: /reject <mobile>`;
+        await sendTelegram(BOT, chatId, msg);
+        return res.status(200).json({ ok: true });
+      }
+
+      // 🔍 /search <mobile/naam>
       if (text.startsWith("/search ")) {
         const query = text.replace("/search ", "").trim().toLowerCase();
-        const members = await getCollection("users");
+        const members = await getCollection("users", 20);
         const results = members.filter(m =>
           (m.mobile && m.mobile.includes(query)) ||
           (m.name && m.name.toLowerCase().includes(query))
@@ -258,35 +198,23 @@ export default async function handler(req, res) {
           let msg = `🔍 *SEARCH RESULTS (${results.length})*\n\n`;
           results.slice(0, 10).forEach(m => {
             const active = m.membershipActive === true || m.membershipActive === "true";
-            msg += `👤 *${m.name}*\n` +
-                   `📞 ${m.mobile}\n` +
-                   `💰 Wallet: ₹${m.wallet || 0}\n` +
-                   `🏋️ Membership: ${active ? "✅ Active" : "❌ Inactive"}\n` +
-                   `📅 Expiry: ${m.membershipExpiry ? new Date(m.membershipExpiry).toLocaleDateString("en-IN") : "—"}\n` +
-                   `👥 Referred By: ${m.referredBy || "—"}\n\n`;
+            msg += `👤 *${m.name}*\n📞 ${m.mobile}\n💰 Wallet: ₹${m.wallet || 0}\n🏋️ Membership: ${active ? "✅ Active" : "❌ Inactive"}\n📅 Expiry: ${m.membershipExpiry ? new Date(m.membershipExpiry).toLocaleDateString("en-IN") : "—"}\n\n`;
           });
           await sendTelegram(BOT, chatId, msg);
         }
         return res.status(200).json({ ok: true });
       }
 
-      if (text === "/pending") {
-        const payments = await getCollection("payments");
-        const pending = payments.filter(p => p.status === "pending");
-        let msg = `⏳ *PENDING PAYMENTS: ${pending.length}*\n\n`;
-        pending.slice(0, 10).forEach(p => {
-          msg += `👤 ${p.name} | 📞 ${p.mobile}\n🏋️ ${p.item}\n🔢 UTR: ${p.utr}\n\n`;
-        });
-        await sendTelegram(BOT, chatId, msg);
-        return res.status(200).json({ ok: true });
-      }
-
+      // ❓ /help ya /start
       if (text === "/help" || text === "/start") {
         const msg =
           `🤖 *TF-Gym Admin Bot Commands*\n\n` +
           `/members — Saare members ki list\n` +
-          `/search <mobile/naam> — Member dhundo\n` +
           `/pending — Pending payments\n` +
+          `/approve <mobile> — Membership activate karo (e.g. /approve 9540078083)\n` +
+          `/approve <mobile> <months> — Direct mahine set karo\n` +
+          `/reject <mobile> — Payment reject karo\n` +
+          `/search <mobile/naam> — Member dhundo\n` +
           `/help — Ye menu`;
         await sendTelegram(BOT, chatId, msg);
         return res.status(200).json({ ok: true });
@@ -299,6 +227,217 @@ export default async function handler(req, res) {
   }
 }
 
+// ==========================================
+// MOBILE NUMBER SE APPROVE KARNE WALA FUNCTION
+// ==========================================
+async function approveByMobile(mobile, forceMonths, chatId) {
+  const BOT = "9252933192:AAGXm7twWI1hl3Xu8pv0TVyujudEglktnGk";
+  const PROJECT_ID = "transformationfitness-fef6e";
+  const API_KEY = "AIzaSyDC9n152_iTtbX8SAlyyMV4S_o7pzuuPUo";
+
+  const users = await getCollection("users", 50);
+  const user = users.find(u => String(u.mobile) === String(mobile));
+  if (!user) {
+    await sendTelegram(BOT, chatId, `❌ Mobile ${mobile} ka koi user nahi mila!`);
+    return;
+  }
+
+  const payments = await getCollection("payments", 50);
+  const userPayments = payments
+    .filter(p => String(p.mobile) === String(mobile) && p.status === "pending")
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+  let planMonths = forceMonths || 1;
+  let itemName = `${planMonths} Month Plan`;
+  let matchedPayment = null;
+
+  if (userPayments.length > 0) {
+    matchedPayment = userPayments[0];
+    itemName = matchedPayment.item || itemName;
+    if (!forceMonths) {
+      if (itemName.includes("1 Year")) planMonths = 12;
+      else if (itemName.includes("6 Months")) planMonths = 6;
+      else if (itemName.includes("3 Months")) planMonths = 3;
+      else planMonths = 1;
+    }
+  } else if (!forceMonths) {
+    await sendTelegram(BOT, chatId, `⚠️ ${mobile} ka koi pending payment nahi mila.\nDirect membership ke liye mahine likho:\n/approve ${mobile} 1`);
+    return;
+  }
+
+  // Payment approved mark karo
+  if (matchedPayment && matchedPayment._id) {
+    await fetch(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/payments/${matchedPayment._id}?key=${API_KEY}&updateMask.fieldPaths=status`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { status: { stringValue: "approved" } } })
+      }
+    ).catch(() => {});
+  }
+
+  // Aaj (approval day) se expiry count
+  const now = new Date();
+  const expiry = new Date(now);
+  expiry.setMonth(expiry.getMonth() + planMonths);
+  const expiryISO = expiry.toISOString();
+
+  // User membership update
+  if (user._id) {
+    const patchRes = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${user._id}?key=${API_KEY}&updateMask.fieldPaths=membershipActive&updateMask.fieldPaths=membershipExpiry`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            membershipActive: { booleanValue: true },
+            membershipExpiry: { stringValue: expiryISO }
+          }
+        })
+      }
+    );
+    const patchData = await patchRes.json();
+    if (patchData.error) {
+      await sendTelegram(BOT, chatId, `⚠️ Firestore Error: ${patchData.error.message}`);
+      return;
+    }
+  }
+
+  // Referral ₹70 bonus
+  if (user.referredBy) {
+    const refUser = users.find(u => String(u.mobile) === String(user.referredBy) || u._id === String(user.referredBy));
+    if (refUser && refUser._id) {
+      const newWallet = parseInt(refUser.wallet || 0) + 70;
+      await fetch(
+        `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${refUser._id}?key=${API_KEY}&updateMask.fieldPaths=wallet`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { wallet: { integerValue: String(newWallet) } } })
+        }
+      ).catch(() => {});
+    }
+  }
+
+  await sendTelegram(
+    BOT,
+    chatId,
+    `✅ *MEMBERSHIP ACTIVATED*\n\n` +
+    `👤 Name: ${user.name}\n` +
+    `📞 Mobile: ${user.mobile}\n` +
+    `🏋️ Plan: ${itemName}\n` +
+    `📅 Approval Date: ${now.toLocaleDateString("en-IN")}\n` +
+    `⏳ Expiry Date: ${expiry.toLocaleDateString("en-IN")}\n` +
+    `🗓 Duration: ${planMonths} month(s)`
+  );
+}
+
+// ==========================================
+// MOBILE NUMBER SE REJECT KARNE WALA FUNCTION
+// ==========================================
+async function rejectByMobile(mobile, chatId) {
+  const BOT = "9252933192:AAGXm7twWI1hl3Xu8pv0TVyujudEglktnGk";
+  const PROJECT_ID = "transformationfitness-fef6e";
+  const API_KEY = "AIzaSyDC9n152_iTtbX8SAlyyMV4S_o7pzuuPUo";
+
+  const payments = await getCollection("payments", 50);
+  const userPending = payments
+    .filter(p => String(p.mobile) === String(mobile) && p.status === "pending")
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+  if (userPending.length === 0) {
+    await sendTelegram(BOT, chatId, `❌ ${mobile} ka koi pending payment nahi hai.`);
+    return;
+  }
+
+  let count = 0;
+  for (const p of userPending) {
+    if (p._id) {
+      await fetch(
+        `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/payments/${p._id}?key=${API_KEY}&updateMask.fieldPaths=status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { status: { stringValue: "rejected" } } })
+        }
+      ).catch(() => {});
+      count++;
+    }
+  }
+
+  await sendTelegram(BOT, chatId, `❌ *REJECTED*\n\n📞 Mobile: ${mobile}\nPending payments rejected: ${count}`);
+}
+
+// ==========================================
+// INLINE BUTTON APPROVE/REJECT PROCESSOR
+// ==========================================
+async function processApproval(action, uid, utr) {
+  const BOT = "9252933192:AAGXm7twWI1hl3Xu8pv0TVyujudEglktnGk";
+  const ADMIN = "5787077279";
+  const PROJECT_ID = "transformationfitness-fef6e";
+  const API_KEY = "AIzaSyDC9n152_iTtbX8SAlyyMV4S_o7pzuuPUo";
+
+  const payments = await getCollection("payments", 50);
+  const matchedPayment = payments.find(p => p.utr === utr && p.status === "pending");
+
+  if (matchedPayment && matchedPayment._id) {
+    const newStatus = action === "approve" ? "approved" : "rejected";
+    await fetch(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/payments/${matchedPayment._id}?key=${API_KEY}&updateMask.fieldPaths=status`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { status: { stringValue: newStatus } } })
+      }
+    ).catch(() => {});
+  }
+
+  if (action === "approve" && uid) {
+    const users = await getCollection("users", 50);
+    const user = users.find(u => u._id === uid);
+    if (!user) return;
+
+    let planMonths = 1;
+    let itemName = "";
+    if (matchedPayment) {
+      itemName = matchedPayment.item || "";
+      if (itemName.includes("1 Year")) planMonths = 12;
+      else if (itemName.includes("6 Months")) planMonths = 6;
+      else if (itemName.includes("3 Months")) planMonths = 3;
+      else planMonths = 1;
+    }
+
+    const now = new Date();
+    const expiry = new Date(now);
+    expiry.setMonth(expiry.getMonth() + planMonths);
+
+    await fetch(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${uid}?key=${API_KEY}&updateMask.fieldPaths=membershipActive&updateMask.fieldPaths=membershipExpiry`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            membershipActive: { booleanValue: true },
+            membershipExpiry: { stringValue: expiry.toISOString() }
+          }
+        })
+      }
+    ).catch(() => {});
+
+    await sendTelegram(
+      BOT,
+      ADMIN,
+      `✅ *MEMBERSHIP ACTIVATED*\n\n👤 ${user.name}\n📞 ${user.mobile}\n🏋️ ${itemName}\n📅 Expiry: ${expiry.toLocaleDateString("en-IN")}`
+    );
+  }
+}
+
+// ==========================================
+// HELPER FUNCTIONS
+// ==========================================
 async function sendTelegram(BOT, chatId, text) {
   await fetch(`https://api.telegram.org/bot${BOT}/sendMessage`, {
     method: "POST",
@@ -307,16 +446,16 @@ async function sendTelegram(BOT, chatId, text) {
   });
 }
 
-async function getCollection(collectionName) {
+async function getCollection(collectionName, limit = 50) {
   const PROJECT_ID = "transformationfitness-fef6e";
   const API_KEY = "AIzaSyDC9n152_iTtbX8SAlyyMV4S_o7pzuuPUo";
-  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${collectionName}?key=${API_KEY}`;
+  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${collectionName}?key=${API_KEY}&pageSize=${limit}`;
   const res = await fetch(url);
   const data = await res.json();
   if (!data.documents) return [];
   return data.documents.map(doc => {
     const fields = doc.fields || {};
-    const obj = {};
+    const obj = { _id: doc.name.split("/").pop() };
     Object.keys(fields).forEach(k => {
       const f = fields[k];
       obj[k] = f.stringValue ?? f.integerValue ?? f.doubleValue ?? f.booleanValue ?? null;
